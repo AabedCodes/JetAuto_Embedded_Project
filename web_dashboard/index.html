@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JetAuto // Live SLAM, Vision & Telemetry</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-0: #070b14;
+      --bg-1: #0e1525;
+      --bg-2: #151f35;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text-0: #f1f5f9;
+      --text-1: #94a3b8;
+      --text-2: #64748b;
+      --cyan: #22d3ee;
+      --cyan-dim: rgba(34, 211, 238, 0.16);
+      --emerald: #10b981;
+      --emerald-dim: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245, 158, 11, 0.16);
+      --rose: #f43f5e;
+      --rose-dim: rgba(244, 63, 94, 0.22);
+      --radius: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: radial-gradient(circle at 20% 0%, #0f1b33 0%, var(--bg-0) 55%);
+      color: var(--text-0);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 60px 1fr;
+      height: 100vh;
+      gap: 12px;
+      padding: 12px;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(14, 21, 37, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0 16px;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 11px; }
+
+    .brand-icon {
+      width: 32px; height: 32px; border-radius: 9px;
+      background: linear-gradient(135deg, #06b6d4, #3b82f6);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 14px; color: #03111f;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+
+    .brand-title { font-weight: 700; font-size: 15px; }
+    .brand-sub { font-size: 11px; color: var(--text-1); font-family: var(--font-mono); }
+
+    .status-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 10px; border-radius: 999px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--text-0);
+    }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-2); }
+    .dot.live { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); animation: pulse 1.8s infinite; }
+    .dot.err { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+      color: var(--text-0);
+      font-family: var(--font-sans);
+      font-weight: 600; font-size: 12.5px;
+      padding: 7px 12px; border-radius: 10px;
+      cursor: pointer; transition: all 0.14s ease;
+      display: inline-flex; align-items: center; gap: 6px;
+      user-select: none;
+    }
+    .btn:hover { border-color: var(--border-strong); background: #1c2944; }
+    .btn:active { transform: scale(0.97); }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 8px; }
+
+    .btn-auto { border-color: rgba(34, 211, 238, 0.4); color: var(--cyan); background: var(--cyan-dim); }
+    .btn-auto:hover { background: rgba(34, 211, 238, 0.25); }
+    .btn-auto.running {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      border-color: rgba(251, 191, 36, 0.55); color: #fff;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.35);
+    }
+
+    .btn-estop {
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      border-color: rgba(251, 113, 133, 0.5); color: #fff;
+      font-weight: 800; letter-spacing: 0.6px; padding: 7px 16px;
+      box-shadow: 0 0 18px rgba(244, 63, 94, 0.35);
+    }
+    .btn-estop:hover { background: linear-gradient(135deg, #f43f5e, #e11d48); }
+    .btn-estop.engaged {
+      background: linear-gradient(135deg, #059669, #047857);
+      border-color: rgba(52, 211, 153, 0.5);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* Map Viewport */
+    .viewport-card {
+      position: relative;
+      background: #060911;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #slamCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    #slamCanvas:active { cursor: grabbing; }
+    #slamCanvas.set-pose-mode { cursor: crosshair; }
+
+    .hud-top-left {
+      position: absolute; top: 14px; left: 14px;
+      display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+    }
+
+    .hud-chip {
+      background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 6px 10px; font-family: var(--font-mono); font-size: 11.5px;
+      color: var(--text-1); display: flex; gap: 12px;
+    }
+    .hud-chip strong { color: var(--text-0); font-weight: 600; }
+
+    .hud-banners {
+      position: absolute; top: 14px; right: 14px;
+      display: flex; flex-direction: column; gap: 6px; align-items: flex-end;
+    }
+
+    .alert-banner {
+      padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 12px;
+      letter-spacing: 0.4px; display: none;
+    }
+    .alert-banner.show { display: block; }
+    .alert-rose { background: var(--rose-dim); border: 1px solid var(--rose); color: #fecdd3; }
+    .alert-amber { background: var(--amber-dim); border: 1px solid var(--amber); color: #fde68a; }
+
+    .hud-controls {
+      position: absolute; bottom: 14px; left: 14px;
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+
+    .hud-btn {
+      background: rgba(14, 21, 37, 0.88); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); color: var(--text-0);
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+      padding: 7px 10px; border-radius: 9px; cursor: pointer; transition: all 0.12s ease;
+    }
+    .hud-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .hud-btn.active { background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan); }
+    .hud-btn.warn { background: var(--amber-dim); border-color: var(--amber); color: #fde68a; }
+
+    .hud-legend {
+      position: absolute; bottom: 14px; right: 14px;
+      background: rgba(9, 13, 24, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 12px; display: flex; gap: 11px; font-size: 11px; color: var(--text-1);
+      pointer-events: none;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+    /* Right Sidebar */
+    .sidebar {
+      display: flex; flex-direction: column; gap: 10px;
+      min-height: 0; overflow-y: auto; padding-right: 2px;
+    }
+
+    .card {
+      background: rgba(14, 21, 37, 0.84); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 13px;
+    }
+
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px;
+    }
+
+    .card-title {
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.85px; color: var(--text-1);
+    }
+
+    .card-badge {
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      color: var(--emerald); background: var(--emerald-dim);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .card-badge.human { color: #fda4af; background: var(--rose-dim); border: 1px solid rgba(244, 63, 94, 0.45); }
+    .card-badge.wall { color: #fcd34d; background: var(--amber-dim); border: 1px solid rgba(245, 158, 11, 0.4); }
+
+    /* Camera Feed */
+    .cam-wrap {
+      position: relative;
+      width: 100%; aspect-ratio: 4 / 3;
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 10px;
+      display: grid;
+      place-items: center;
+    }
+
+    .cam-wrap img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+
+    .cam-placeholder {
+      position: absolute; font-family: var(--font-mono); font-size: 11px;
+      color: var(--text-2); text-align: center; padding: 10px;
+    }
+
+    .vision-controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+
+    .vision-meta {
+      display: flex; justify-content: space-between;
+      font-family: var(--font-mono); font-size: 11px; color: var(--text-1);
+      margin-bottom: 8px;
+    }
+
+    /* Drive Pad */
+    .drive-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 11px;
+    }
+
+    .drive-btn {
+      height: 48px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-2); color: var(--text-0); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      transition: all 0.1s ease; user-select: none; -webkit-user-select: none;
+    }
+    .drive-btn:hover { border-color: var(--border-strong); background: #1b2844; }
+    .drive-btn.active {
+      background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan);
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.25); transform: scale(0.96);
+    }
+    .drive-btn .arrow { font-size: 16px; line-height: 1; }
+    .drive-btn .key { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-1); }
+    .drive-btn.active .key { color: var(--cyan); }
+    .drive-btn.stop-center {
+      background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.35); color: #fda4af;
+    }
+
+    .slider-group { margin-bottom: 8px; }
+    .slider-group:last-child { margin-bottom: 0; }
+    .slider-label {
+      display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-1); margin-bottom: 3px;
+    }
+    .slider-label span:last-child { font-family: var(--font-mono); color: var(--text-0); }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+
+    /* Proximity Bar */
+    .prox-bar-bg {
+      height: 7px; border-radius: 999px; background: var(--bg-2); overflow: hidden; margin: 6px 0;
+    }
+    .prox-bar-fill {
+      height: 100%; width: 0%; border-radius: 999px; background: var(--emerald);
+      transition: width 0.12s ease, background 0.15s ease;
+    }
+    .prox-sub {
+      display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-1);
+    }
+
+    /* Log Console */
+    .log-box {
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--text-1);
+      background: #060911; border: 1px solid var(--border); border-radius: 9px;
+      padding: 8px 9px; height: 82px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .log-entry.ok { color: #6ee7b7; }
+    .log-entry.warn { color: #fcd34d; }
+    .log-entry.err { color: #fda4af; }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
+      body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">JA</div>
+        <div>
+          <div class="brand-title">JetAuto Mission Control</div>
+          <div class="brand-sub">SLAM • Human-vs-Wall Vision • Voice & Relocalization</div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <div class="pill">
+          <span class="dot" id="connDot"></span>
+          <span id="connText">Connecting...</span>
+        </div>
+        <div class="pill"><span>LiDAR</span><strong id="lidarHz">-- Hz</strong></div>
+        <div class="pill"><span>BAT</span><strong id="batteryVal">-- V</strong></div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-auto" id="btnAutoMode" title="Start or stop autonomous frontier exploration">Start Auto</button>
+        <button class="btn" id="btnResetMap" title="Delete current map and start a fresh SLAM scan">Reset Map</button>
+        <button class="btn" id="btnSaveMap" title="Save ~/my_map.pgm and .yaml on Jetson">Save Map</button>
+        <button class="btn btn-estop" id="btnEstop" title="Keyboard shortcut: Spacebar">E-STOP</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Live Map + LiDAR Canvas -->
+      <section class="viewport-card">
+        <canvas id="slamCanvas"></canvas>
+
+        <div class="hud-top-left">
+          <div class="hud-chip">
+            <span>X <strong id="poseX">0.00</strong>m</span>
+            <span>Y <strong id="poseY">0.00</strong>m</span>
+            <span>θ <strong id="poseYaw">0.0</strong>°</span>
+            <span>FRAME <strong id="frameBadge">ODOM</strong></span>
+          </div>
+          <div class="hud-chip">
+            <span>MAP <strong id="mapDims">Waiting for /map...</strong></span>
+            <span>PTS <strong id="scanCount">0</strong></span>
+          </div>
+        </div>
+
+        <div class="hud-banners">
+          <div class="alert-banner alert-rose" id="estopBanner">E-STOP ENGAGED — MOTORS LOCKED</div>
+          <div class="alert-banner alert-rose" id="humanBanner">HUMAN DETECTED AHEAD — WAITING TO CLEAR</div>
+          <div class="alert-banner alert-amber" id="relocBanner">ROBOT MOVED / PICKED UP — CLICK RE-LOCALIZE OR SET POSE</div>
+        </div>
+
+        <div class="hud-controls">
+          <button class="hud-btn" id="btnZoomIn">+</button>
+          <button class="hud-btn" id="btnZoomOut">−</button>
+          <button class="hud-btn active" id="btnFollow">Follow</button>
+          <button class="hud-btn active" id="btnRays">Rays</button>
+          <button class="hud-btn" id="btnSetPose" title="Click & drag on map to set robot location (/initialpose)">Set Pose</button>
+          <button class="hud-btn" id="btnRelocalize" title="AMCL global re-localization + gentle spin">Auto Re-localize</button>
+        </div>
+
+        <div class="hud-legend">
+          <div class="legend-item"><span class="swatch" style="background:#cbd5e1"></span>Free</div>
+          <div class="legend-item"><span class="swatch" style="background:#38bdf8"></span>Wall</div>
+          <div class="legend-item"><span class="swatch" style="background:#fb7185"></span>LiDAR</div>
+          <div class="legend-item"><span class="swatch" style="background:#10b981"></span>Robot</div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar -->
+      <aside class="sidebar">
+        <!-- Live Camera View Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Live Camera View</span>
+            <span class="card-badge" id="obsBadge">CLEAR</span>
+          </div>
+          <div class="cam-wrap">
+            <div class="cam-placeholder" id="camPlaceholder">Waiting for camera stream...</div>
+            <img id="camImg" src="/api/camera.mjpg" alt="Live Camera"
+                 onload="document.getElementById('camPlaceholder').style.display='none'"
+                 onerror="document.getElementById('camPlaceholder').style.display='block'" />
+          </div>
+          <div class="prox-bar-bg">
+            <div class="prox-bar-fill" id="proxBar"></div>
+          </div>
+          <div class="prox-sub">
+            <span>Front LiDAR: <strong id="frontDist">--</strong></span>
+            <span>Camera: <strong id="camSource">--</strong></span>
+          </div>
+        </div>
+
+        <!-- Mecanum Teleop Card -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Mecanum Drive</span>
+            <span class="card-badge" style="color:var(--cyan);background:var(--cyan-dim)">WASD + QE</span>
+          </div>
+
+          <div class="drive-grid">
+            <button class="drive-btn" data-cmd="strafe_l" id="key-q"><span class="arrow">↖</span><span class="key">Q Strafe L</span></button>
+            <button class="drive-btn" data-cmd="fwd" id="key-w"><span class="arrow">▲</span><span class="key">W Fwd</span></button>
+            <button class="drive-btn" data-cmd="strafe_r" id="key-e"><span class="arrow">↗</span><span class="key">E Strafe R</span></button>
+            <button class="drive-btn" data-cmd="rot_l" id="key-a"><span class="arrow">↺</span><span class="key">A Turn L</span></button>
+            <button class="drive-btn stop-center" data-cmd="stop" id="key-stop"><span class="arrow">■</span><span class="key">SPACE</span></button>
+            <button class="drive-btn" data-cmd="rot_r" id="key-d"><span class="arrow">↻</span><span class="key">D Turn R</span></button>
+            <div></div>
+            <button class="drive-btn" data-cmd="back" id="key-s"><span class="arrow">▼</span><span class="key">S Back</span></button>
+            <div></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label"><span>Linear Speed</span><span id="linVal">0.15 m/s</span></div>
+            <input type="range" id="linSlider" min="0.05" max="0.35" step="0.01" value="0.15" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Angular Speed</span><span id="angVal">0.45 rad/s</span></div>
+            <input type="range" id="angSlider" min="0.15" max="1.00" step="0.05" value="0.45" />
+          </div>
+        </div>
+
+        <!-- Event Console -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">System Log</span></div>
+          <div class="log-box" id="logBox"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      let state = null;
+      let mapVersionLoaded = -1;
+      let mapOffscreen = null;
+      let mapMeta = null;
+
+      let scale = 68;
+      let camX = 0, camY = 0;
+      let followRobot = true;
+      let showRays = true;
+      let isDragging = false;
+      let dragStart = { x: 0, y: 0, camX: 0, camY: 0 };
+
+      // Set Pose tool (click + drag arrow on map -> /initialpose)
+      let setPoseMode = false;
+      let poseDragStartWorld = null;
+      let poseDragCurWorld = null;
+
+      const activeKeys = new Set();
+      let pointerCmd = null;
+      let estopEngaged = false;
+      let autoModeRunning = false;
+      let humanGuardEnabled = true;
+
+      const canvas = document.getElementById("slamCanvas");
+      const ctx = canvas.getContext("2d");
+      const logBox = document.getElementById("logBox");
+
+      function addLog(msg, cls) {
+        const div = document.createElement("div");
+        const ts = new Date().toLocaleTimeString([], { hour12: false });
+        div.className = "log-entry " + (cls || "");
+        div.textContent = "[" + ts + "] " + msg;
+        logBox.appendChild(div);
+        while (logBox.children.length > 35) logBox.removeChild(logBox.firstChild);
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      function worldToScreen(wx, wy) {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        return { x: w / 2 + (wx - camX) * scale, y: h / 2 - (wy - camY) * scale };
+      }
+
+      function screenToWorld(sx, sy) {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        return { x: camX + (sx - w / 2) / scale, y: camY - (sy - h / 2) / scale };
+      }
+
+      function buildMapCanvas(meta, dataB64) {
+        const bin = atob(dataB64);
+        const w = meta.width, h = meta.height;
+        const off = document.createElement("canvas");
+        off.width = w; off.height = h;
+        const octx = off.getContext("2d");
+        const img = octx.createImageData(w, h);
+        const px = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const srcRow = (h - 1 - y) * w;
+          const dstRow = y * w;
+          for (let x = 0; x < w; x++) {
+            const cell = bin.charCodeAt(srcRow + x);
+            const idx = (dstRow + x) * 4;
+            if (cell === 1) {
+              px[idx] = 203; px[idx + 1] = 213; px[idx + 2] = 225; px[idx + 3] = 225;
+            } else if (cell === 2) {
+              px[idx] = 56; px[idx + 1] = 189; px[idx + 2] = 248; px[idx + 3] = 255;
+            } else {
+              px[idx] = 0; px[idx + 1] = 0; px[idx + 2] = 0; px[idx + 3] = 0;
+            }
+          }
+        }
+        octx.putImageData(img, 0, 0);
+        mapOffscreen = off;
+        mapMeta = meta;
+        document.getElementById("mapDims").textContent =
+          w + "×" + h + " (" + (meta.resolution * 100).toFixed(0) + "cm)";
+      }
+
+      function render() {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        if (followRobot && state && state.pose) {
+          camX += (state.pose.x - camX) * 0.18;
+          camY += (state.pose.y - camY) * 0.18;
+        }
+
+        // 1m Grid
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+        ctx.lineWidth = 1;
+        const minWX = Math.floor(camX - w / (2 * scale)) - 1;
+        const maxWX = Math.ceil(camX + w / (2 * scale)) + 1;
+        const minWY = Math.floor(camY - h / (2 * scale)) - 1;
+        const maxWY = Math.ceil(camY + h / (2 * scale)) + 1;
+
+        ctx.beginPath();
+        for (let gx = minWX; gx <= maxWX; gx++) {
+          const sx = worldToScreen(gx, 0).x;
+          ctx.moveTo(sx, 0); ctx.lineTo(sx, h);
+        }
+        for (let gy = minWY; gy <= maxWY; gy++) {
+          const sy = worldToScreen(0, gy).y;
+          ctx.moveTo(0, sy); ctx.lineTo(w, sy);
+        }
+        ctx.stroke();
+
+        // Map
+        if (mapOffscreen && mapMeta) {
+          const topLeft = worldToScreen(
+            mapMeta.origin_x,
+            mapMeta.origin_y + mapMeta.height * mapMeta.resolution
+          );
+          const drawW = mapMeta.width * mapMeta.resolution * scale;
+          const drawH = mapMeta.height * mapMeta.resolution * scale;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(mapOffscreen, topLeft.x, topLeft.y, drawW, drawH);
+        }
+
+        // Live LiDAR
+        if (state && state.scan_points && state.scan_points.length > 0) {
+          const rob = worldToScreen(state.pose.x, state.pose.y);
+          if (showRays) {
+            ctx.strokeStyle = "rgba(244, 63, 94, 0.10)";
+            ctx.beginPath();
+            for (let i = 0; i < state.scan_points.length; i++) {
+              const p = worldToScreen(state.scan_points[i][0], state.scan_points[i][1]);
+              ctx.moveTo(rob.x, rob.y); ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#fb7185";
+          for (let i = 0; i < state.scan_points.length; i++) {
+            const p = worldToScreen(state.scan_points[i][0], state.scan_points[i][1]);
+            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+          }
+        }
+
+        // Robot Arrow
+        if (state && state.pose) {
+          const rob = worldToScreen(state.pose.x, state.pose.y);
+          ctx.save();
+          ctx.translate(rob.x, rob.y);
+          ctx.rotate(-state.pose.yaw);
+
+          const halted = estopEngaged || (state.safety_state && state.safety_state !== "CLEAR");
+          ctx.fillStyle = halted ? "rgba(244, 63, 94, 0.25)" : "rgba(16, 185, 129, 0.22)";
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(14, 0.22 * scale), 0, Math.PI * 2);
+          ctx.fill();
+
+          const r = Math.max(10, 0.16 * scale);
+          ctx.fillStyle = halted ? "#f43f5e" : "#10b981";
+          ctx.strokeStyle = "#ecfeff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(r * 1.25, 0);
+          ctx.lineTo(-r * 0.85, -r * 0.78);
+          ctx.lineTo(-r * 0.45, 0);
+          ctx.lineTo(-r * 0.85, r * 0.78);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Set-Pose Drag Preview Arrow
+        if (setPoseMode && poseDragStartWorld && poseDragCurWorld) {
+          const s = worldToScreen(poseDragStartWorld.x, poseDragStartWorld.y);
+          const e = worldToScreen(poseDragCurWorld.x, poseDragCurWorld.y);
+          ctx.strokeStyle = "#f59e0b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y);
+          ctx.stroke();
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        requestAnimationFrame(render);
+      }
+      requestAnimationFrame(render);
+
+      // Canvas Interactions (Pan / Zoom / Set Pose)
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        scale = Math.max(16, Math.min(260, scale * (e.deltaY < 0 ? 1.12 : 0.89)));
+      }, { passive: false });
+
+      canvas.addEventListener("mousedown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        if (setPoseMode) {
+          poseDragStartWorld = screenToWorld(sx, sy);
+          poseDragCurWorld = poseDragStartWorld;
+          return;
+        }
+        isDragging = true;
+        followRobot = false;
+        document.getElementById("btnFollow").classList.remove("active");
+        dragStart = { x: e.clientX, y: e.clientY, camX, camY };
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (setPoseMode && poseDragStartWorld) {
+          const rect = canvas.getBoundingClientRect();
+          poseDragCurWorld = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+          return;
+        }
+        if (!isDragging) return;
+        camX = dragStart.camX - (e.clientX - dragStart.x) / scale;
+        camY = dragStart.camY + (e.clientY - dragStart.y) / scale;
+      });
+
+      window.addEventListener("mouseup", async () => {
+        if (setPoseMode && poseDragStartWorld && poseDragCurWorld) {
+          const dx = poseDragCurWorld.x - poseDragStartWorld.x;
+          const dy = poseDragCurWorld.y - poseDragStartWorld.y;
+          const yaw = (Math.hypot(dx, dy) > 0.05) ? Math.atan2(dy, dx) : 0.0;
+          const payload = { x: poseDragStartWorld.x, y: poseDragStartWorld.y, yaw };
+          poseDragStartWorld = null;
+          poseDragCurWorld = null;
+          setPoseMode = false;
+          canvas.classList.remove("set-pose-mode");
+          document.getElementById("btnSetPose").classList.remove("warn");
+          try {
+            const res = await fetch("/api/set_pose", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            addLog(data.message, data.ok ? "ok" : "err");
+          } catch (err) {
+            addLog("Set pose failed", "err");
+          }
+          return;
+        }
+        isDragging = false;
+      });
+
+      document.getElementById("btnZoomIn").onclick = () => { scale = Math.min(260, scale * 1.25); };
+      document.getElementById("btnZoomOut").onclick = () => { scale = Math.max(16, scale * 0.8); };
+      document.getElementById("btnFollow").onclick = (e) => {
+        followRobot = !followRobot; e.target.classList.toggle("active", followRobot);
+      };
+      document.getElementById("btnRays").onclick = (e) => {
+        showRays = !showRays; e.target.classList.toggle("active", showRays);
+      };
+      document.getElementById("btnSetPose").onclick = (e) => {
+        setPoseMode = !setPoseMode;
+        canvas.classList.toggle("set-pose-mode", setPoseMode);
+        e.target.classList.toggle("warn", setPoseMode);
+        if (setPoseMode) addLog("Click & drag on the map to set robot position & heading.", "warn");
+      };
+      document.getElementById("btnRelocalize").onclick = async () => {
+        addLog("Triggering AMCL global re-localization...", "warn");
+        try {
+          const res = await fetch("/api/relocalize", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          const data = await res.json();
+          addLog(data.message, data.ok ? "ok" : "warn");
+        } catch (e) {
+          addLog("Re-localize request failed", "err");
+        }
+      };
+
+      // Polling ~10 Hz
+      let connected = false;
+      let lastSafetyState = "CLEAR";
+      async function pollState() {
+        try {
+          const res = await fetch("/api/state", { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          state = data;
+
+          if (!connected) {
+            connected = true;
+            addLog("Connected to JetAuto ROS 1 bridge", "ok");
+          }
+          document.getElementById("connDot").className = "dot live";
+          document.getElementById("connText").textContent = "LIVE";
+
+          document.getElementById("lidarHz").textContent = (data.scan_hz ? data.scan_hz.toFixed(1) : "0.0") + " Hz";
+          document.getElementById("batteryVal").textContent = data.battery_v !== null ? data.battery_v.toFixed(2) + " V" : "-- V";
+          document.getElementById("poseX").textContent = data.pose.x.toFixed(2);
+          document.getElementById("poseY").textContent = data.pose.y.toFixed(2);
+          document.getElementById("poseYaw").textContent = (data.pose.yaw * 180 / Math.PI).toFixed(1);
+          document.getElementById("scanCount").textContent = data.scan_points.length;
+          document.getElementById("frameBadge").textContent = data.pose.frame.toUpperCase();
+
+          // Obstacle & Camera HUD
+          const obsBadge = document.getElementById("obsBadge");
+          obsBadge.className = "card-badge";
+          if (data.obstacle_type === "WALL") {
+            obsBadge.textContent = "OBSTACLE";
+            obsBadge.classList.add("wall");
+          } else {
+            obsBadge.textContent = "CLEAR";
+          }
+          document.getElementById("camSource").textContent = data.camera_source || "none";
+          document.getElementById("relocBanner").classList.toggle("show", Boolean(data.relocated_warning));
+
+          // Front LiDAR proximity bar
+          const fd = data.min_front_dist;
+          document.getElementById("frontDist").textContent = fd !== null ? fd.toFixed(2) + " m" : "--";
+          const proxBar = document.getElementById("proxBar");
+          if (fd !== null) {
+            proxBar.style.width = Math.max(4, Math.min(100, (fd / 2.5) * 100)) + "%";
+            proxBar.style.background = fd < 0.45 ? "var(--rose)" : (fd < 0.9 ? "var(--amber)" : "var(--emerald)");
+          }
+
+          updateEstopUI(data.estop);
+          updateAutoUI(Boolean(data.auto_mode));
+
+          if (data.map_version > 0 && data.map_version !== mapVersionLoaded) {
+            const mres = await fetch("/api/map", { cache: "no-store" });
+            if (mres.ok) {
+              const mdata = await mres.json();
+              if (mdata.meta && mdata.data_b64) {
+                buildMapCanvas(mdata.meta, mdata.data_b64);
+              } else {
+                mapOffscreen = null; mapMeta = null;
+                document.getElementById("mapDims").textContent = "Waiting for /map...";
+              }
+              mapVersionLoaded = mdata.version;
+            }
+          }
+        } catch (err) {
+          if (connected) { connected = false; addLog("Connection lost — retrying...", "err"); }
+          document.getElementById("connDot").className = "dot err";
+          document.getElementById("connText").textContent = "OFFLINE";
+        }
+      }
+      setInterval(pollState, 100);
+      pollState();
+
+      // Buttons
+      function updateEstopUI(engaged) {
+        estopEngaged = engaged;
+        const btn = document.getElementById("btnEstop");
+        btn.classList.toggle("engaged", engaged);
+        btn.textContent = engaged ? "RESET E-STOP" : "E-STOP";
+        document.getElementById("estopBanner").classList.toggle("show", engaged);
+      }
+
+      async function setEstop(engaged) {
+        updateEstopUI(engaged);
+        activeKeys.clear(); pointerCmd = null;
+        try {
+          await fetch("/api/estop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engaged }) });
+          addLog(engaged ? "E-STOP ENGAGED" : "E-Stop released", engaged ? "err" : "ok");
+        } catch (e) {}
+      }
+      document.getElementById("btnEstop").onclick = () => setEstop(!estopEngaged);
+
+      function updateAutoUI(running) {
+        autoModeRunning = running;
+        const btn = document.getElementById("btnAutoMode");
+        btn.classList.toggle("running", running);
+        btn.textContent = running ? "Stop Auto" : "Start Auto";
+      }
+      document.getElementById("btnAutoMode").onclick = async () => {
+        const next = !autoModeRunning;
+        try {
+          const res = await fetch("/api/auto_mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) });
+          const data = await res.json();
+          updateAutoUI(Boolean(data.auto_mode));
+          addLog(data.message, data.ok ? "ok" : "warn");
+        } catch (e) { addLog("Auto mode request failed", "err"); }
+      };
+
+      document.getElementById("btnResetMap").onclick = async () => {
+        if (!confirm("Delete the current map and start a fresh SLAM scan?")) return;
+        addLog("Resetting map & restarting SLAM...", "warn");
+        mapOffscreen = null; mapMeta = null;
+        document.getElementById("mapDims").textContent = "Resetting...";
+        try {
+          const res = await fetch("/api/reset_map", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          const data = await res.json();
+          addLog(data.message, data.ok ? "ok" : "err");
+        } catch (e) { addLog("Reset map failed", "err"); }
+      };
+
+      document.getElementById("btnSaveMap").onclick = async () => {
+        addLog("Saving map to ~/my_map...", "warn");
+        try {
+          const res = await fetch("/api/save_map", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          const data = await res.json();
+          addLog(data.ok ? data.message : "Save failed: " + data.message, data.ok ? "ok" : "err");
+        } catch (e) { addLog("Save map failed", "err"); }
+      };
+
+      // Speed Sliders & Drive Loop
+      const linSlider = document.getElementById("linSlider");
+      const angSlider = document.getElementById("angSlider");
+      linSlider.oninput = () => { document.getElementById("linVal").textContent = parseFloat(linSlider.value).toFixed(2) + " m/s"; };
+      angSlider.oninput = () => { document.getElementById("angVal").textContent = parseFloat(angSlider.value).toFixed(2) + " rad/s"; };
+
+      let wasMoving = false;
+      function computeVelocity() {
+        const lin = parseFloat(linSlider.value), ang = parseFloat(angSlider.value);
+        let vx = 0, vy = 0, wz = 0;
+        if (activeKeys.has("w") || activeKeys.has("arrowup") || pointerCmd === "fwd") vx += lin;
+        if (activeKeys.has("s") || activeKeys.has("arrowdown") || pointerCmd === "back") vx -= lin;
+        if (activeKeys.has("q") || pointerCmd === "strafe_l") vy += lin;
+        if (activeKeys.has("e") || pointerCmd === "strafe_r") vy -= lin;
+        if (activeKeys.has("a") || activeKeys.has("arrowleft") || pointerCmd === "rot_l") wz += ang;
+        if (activeKeys.has("d") || activeKeys.has("arrowright") || pointerCmd === "rot_r") wz -= ang;
+        return { vx, vy, wz };
+      }
+
+      setInterval(async () => {
+        if (estopEngaged) return;
+        const v = computeVelocity();
+        const moving = v.vx !== 0 || v.vy !== 0 || v.wz !== 0;
+        if (moving || wasMoving) {
+          wasMoving = moving;
+          try {
+            await fetch("/api/cmd_vel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
+          } catch (e) {}
+        }
+      }, 100);
+
+      const keyMap = { w: "key-w", a: "key-a", s: "key-s", d: "key-d", q: "key-q", e: "key-e" };
+      window.addEventListener("keydown", (e) => {
+        if (e.target.tagName === "INPUT") return;
+        const k = e.key.toLowerCase();
+        if (k === " ") { e.preventDefault(); setEstop(!estopEngaged); return; }
+        if (k in keyMap || k.startsWith("arrow")) {
+          e.preventDefault(); activeKeys.add(k);
+          if (keyMap[k]) document.getElementById(keyMap[k]).classList.add("active");
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        const k = e.key.toLowerCase(); activeKeys.delete(k);
+        if (keyMap[k]) document.getElementById(keyMap[k]).classList.remove("active");
+      });
+      window.addEventListener("blur", () => {
+        activeKeys.clear(); pointerCmd = null;
+        Object.values(keyMap).forEach((id) => document.getElementById(id).classList.remove("active"));
+      });
+
+      document.querySelectorAll(".drive-btn").forEach((btn) => {
+        const cmd = btn.dataset.cmd;
+        if (cmd === "stop") { btn.onclick = () => setEstop(true); return; }
+        const start = (e) => { e.preventDefault(); pointerCmd = cmd; btn.classList.add("active"); };
+        const end = () => { if (pointerCmd === cmd) pointerCmd = null; btn.classList.remove("active"); };
+        btn.addEventListener("mousedown", start);
+        btn.addEventListener("touchstart", start, { passive: false });
+        window.addEventListener("mouseup", end);
+        window.addEventListener("touchend", end);
+      });
+
+      addLog("Mission Control ready. Vision + Voice + Relocalization loaded.", "ok");
+    })();
+  </script>
+</body>
+</html>
