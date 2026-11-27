@@ -2,6 +2,11 @@
 
 An embedded Linux / ROS robotics project built on the **Hiwonder JetAuto** platform. Instead of relying on Hiwonder's pre-packaged phone app demos, this project owns the **autonomous exploration**, **safety overrides**, **hardware telemetry**, and **real-time web visualization** layers.
 
+### Example SLAM Map — Department Hallway & Embedded Systems Lab
+*Captured live by our JetAuto using Gmapping + RPLIDAR A1 (`0.05 m/pixel` resolution). Raw ROS map files: [`maps/department_hallway_and_lab.pgm`](maps/department_hallway_and_lab.pgm) & [`maps/department_hallway_and_lab.yaml`](maps/department_hallway_and_lab.yaml).*
+
+![Department Hallway and Embedded Systems Lab SLAM Map](maps/department_hallway_and_lab.png)
+
 ---
 
 ## Table of Contents
