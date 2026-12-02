@@ -184,7 +184,6 @@ Open Chrome or Safari and go to:
 
 * Professor confirmed: **C++ (`roscpp`) is allowed** and **`gmapping` is fine**.
 * Phase 2 tasks:
-  * **#1** **Human detection + buzzer** — Yousef Nader
-  * **#2** **Ultrasonic for low obstacles** — Aabed (`ros_packages/jetauto_ultrasonic/`)
-  * **#5** **Glass & mirror detection** (ultrasonic vs. LiDAR disagreement → mark as wall) — Refa3y
-  * **#6** **Relocalization after pickup** *(optional stretch)* — Refa3y + Yousef Nader
+  * **#1** **Human detection + buzzer** — Aabed + Yousef Nader
+  * **#5** **Glass & mirror detection** (mark glass/mirror spots as walls) — Refa3y
+  * **#6** **Relocalization after pickup** — largely done in `main` (reffobic)
